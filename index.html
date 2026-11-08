@@ -271,11 +271,12 @@ function calc(){
   var bg=parseFloat($("bg").value),carbs=parseFloat($("carbs").value)||0;
   var now=mins($("now").value),nTs=nowTs();
   var u=S.unit==="mmol"?"mmol/L":"mg/dL";
-  if(isNaN(bg)||now===null){out.innerHTML='<h2>Suggested dose</h2><p class="sub" style="margin:0">Check the current time and your recent boluses (time and dose) are correct. Then enter your current blood glucose and carbs to see a dose.</p>';return}
-  if(!(S.cf>0)||!(S.dia>0)||!(S.peak>0)||S.peak>=S.dia*30){out.innerHTML='<h2>Suggested dose</h2><div class="alert bad">In Settings, enter a correction factor, an insulin action time, and a peak time that is less than half the action time.</div>';return}
+  var noBG=isNaN(bg);
+  if(now===null||(noBG&&!(carbs>0))){out.innerHTML='<h2>Suggested dose</h2><p class="sub" style="margin:0">Check the current time and your recent boluses (time and dose) are correct. Then enter your current blood glucose and carbs to see a dose.</p>';return}
+  if(!noBG&&(!(S.cf>0)||!(S.dia>0)||!(S.peak>0)||S.peak>=S.dia*30)){out.innerHTML='<h2>Suggested dose</h2><div class="alert bad">In Settings, enter a correction factor, an insulin action time, and a peak time that is less than half the action time.</div>';return}
 
   var iob=0,sumAct=0,cnt=0,future=false;
-  hist.forEach(function(b){
+  if(!noBG)hist.forEach(function(b){
     var e=(nTs-b.t)/60000;
     if(e<0){future=true;return}
     if(e>=S.dia*60)return;
@@ -283,7 +284,7 @@ function calc(){
   });
   var rp=ratioAt(now);
   var meal=rp.r>0?carbs/rp.r:0;
-  var corr=(bg-S.target)/S.cf;
+  var corr=noBG?0:(bg-S.target)/S.cf;
   var raw=meal+corr-iob;
   var total=Math.max(0,raw);
   var capped=false;
@@ -299,6 +300,7 @@ function calc(){
   shown=+(rounded+adj*step).toFixed(2);
 
   var low=S.unit==="mmol"?4:70, high=S.unit==="mmol"?15:270;
+  if(noBG)h+='<div class="alert warn">The Suggested Bolus value has been calculated without current BGL value</div>';
   if(bg<low){h+='<div class="alert bad">Glucose is below '+low+' '+u+'. Treat the low first and follow your care team\'s plan before any insulin.</div>'}
   else if(bg>=high){h+='<div class="alert warn">Glucose is '+high+' '+u+' or higher. Check ketones and follow your care team\'s sick-day plan.</div>'}
   if(future)h+='<div class="alert warn">A bolus in your list is later than the current time, so it was left out. Check the times.</div>';
@@ -312,8 +314,10 @@ function calc(){
   if(adj!==0)h+='<p class="note" style="margin:6px 0 0">Adjusted by '+(adj>0?"+":"\u2212")+fmt(Math.abs(adj*step),dd)+' from the suggested '+fmt(rounded,dd)+' units.</p>';
   h+='<div class="rows">';
   h+='<div class="row"><div>Meal dose<small>'+fmt(carbs,0)+' g at 1 unit per '+rp.r+' g</small></div><em>'+fmt(meal,2)+' U</em></div>';
-  h+='<div class="row"><div>Correction dose<small>'+fmt(bg,dp())+' vs target '+fmt(S.target,dp())+' '+u+', '+S.cf+' per unit</small></div><em>'+(corr>=0?"":"− ")+fmt(Math.abs(corr),2)+' U</em></div>';
-  h+='<div class="row"><div>Active insulin<small>'+(cnt>0?cnt+(cnt===1?' bolus':' boluses')+' in the last '+S.dia+' h, '+pct+'% of '+fmt(sumAct,2)+' U left (curve: peak '+S.peak+' min)':'No recent boluses entered')+'</small><div class="bar"><i style="width:'+pct+'%"></i></div></div><em>− '+fmt(iob,2)+' U</em></div>';
+  if(noBG)h+='<div class="row"><div>Correction dose<small>Not included, no glucose entered</small></div><em>\u2014</em></div>';
+  else h+='<div class="row"><div>Correction dose<small>'+fmt(bg,dp())+' vs target '+fmt(S.target,dp())+' '+u+', '+S.cf+' per unit</small></div><em>'+(corr>=0?"":"− ")+fmt(Math.abs(corr),2)+' U</em></div>';
+  if(noBG)h+='<div class="row"><div>Active insulin<small>Not included, no glucose entered</small></div><em>\u2014</em></div>';
+  else h+='<div class="row"><div>Active insulin<small>'+(cnt>0?cnt+(cnt===1?' bolus':' boluses')+' in the last '+S.dia+' h, '+pct+'% of '+fmt(sumAct,2)+' U left (curve: peak '+S.peak+' min)':'No recent boluses entered')+'</small><div class="bar"><i style="width:'+pct+'%"></i></div></div><em>− '+fmt(iob,2)+' U</em></div>';
   h+='<div class="row"><div>Calculated total<small>Before rounding and limits</small></div><em>'+fmt(raw,2)+' U</em></div>';
   h+='</div>';
   out.innerHTML=h;
