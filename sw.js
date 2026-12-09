@@ -1,5 +1,5 @@
 // Bump CACHE whenever you change index.html so installed copies refresh.
-const CACHE = "bolus-v18";
+const CACHE = "bolus-v20";
 const FILES = ["./", "index.html", "manifest.json", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", (e) => {

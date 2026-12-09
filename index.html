@@ -114,7 +114,6 @@ button.primary{background:var(--accent);color:var(--accent-ink);border-color:var
 <div class="grid" style="margin-top:12px">
 <label>Glucose units<select id="unit"><option value="mmol">mmol/L</option><option value="mg">mg/dL</option></select></label>
 <label><span>Target glucose <span class="nw">(<span class="u"></span>)</span></span><input type="number" id="target" inputmode="decimal" step="any"></label>
-<label><span>Correction factor <span class="nw">(<span class="u"></span> per unit)</span></span><input type="number" id="cf" inputmode="decimal" step="any"></label>
 <label><span>Insulin action time <span class="nw">(hours)</span></span><input type="number" id="dia" inputmode="decimal" step="any"></label>
 <label><span>Peak insulin action <span class="nw">(minutes)</span></span><input type="number" id="peak" inputmode="decimal" step="any"></label>
 <label class="full"><span>Graph</span><select id="graph"><option value="iob">Insulin on board (declining)</option><option value="act">How hard the insulin is working</option><option value="none">No graph</option></select></label>
@@ -124,7 +123,10 @@ button.primary{background:var(--accent);color:var(--accent-ink);border-color:var
 <h2 style="margin-top:18px">Carb ratio <span class="nw">(g of carbs per unit)</span></h2>
 <div id="periods"></div>
 <button type="button" id="addP">Add time period</button>
-<p class="note">Each ratio applies from its start time until the next one begins. Settings are saved on this device.</p>
+<h2 style="margin-top:18px">Correction factor <span class="nw">(<span class="u"></span> drop per unit)</span></h2>
+<div id="cfPeriods"></div>
+<button type="button" id="addCF">Add time period</button>
+<p class="note">Each carb ratio and correction factor applies from its start time until the next one begins. Settings are saved on this device.</p>
 </details>
 </section>
 
@@ -134,8 +136,8 @@ button.primary{background:var(--accent);color:var(--accent-ink);border-color:var
 <script>
 (function(){
 var KEY="bolus-settings-v1";
-var S={unit:"mmol",target:6,cf:2,dia:4,peak:75,graph:"iob",step:"0.5",max:15,periods:[{s:"00:00",r:5},{s:"15:00",r:5.5}]};
-try{var raw=localStorage.getItem(KEY);if(raw){var p=JSON.parse(raw);if(p&&p.periods&&p.periods.length)S=Object.assign(S,p)}}catch(e){}
+var S={unit:"mmol",target:6,cf:2,cfPeriods:[{s:"00:00",r:2},{s:"08:00",r:2.5}],dia:4,peak:75,graph:"iob",step:"0.5",max:15,periods:[{s:"00:00",r:5},{s:"15:00",r:5.5}]};
+try{var raw=localStorage.getItem(KEY);if(raw){var p=JSON.parse(raw);if(p&&p.periods&&p.periods.length){S=Object.assign(S,p);if(!p.cfPeriods||!p.cfPeriods.length)S.cfPeriods=[{s:"00:00",r:p.cf>0?p.cf:2}]}}}catch(e){}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 var $=function(id){return document.getElementById(id)};
 function hhmm(d){return ("0"+d.getHours()).slice(-2)+":"+("0"+d.getMinutes()).slice(-2)}
@@ -145,40 +147,45 @@ function dp(){return S.unit==="mmol"?1:0}
 
 $("now").value=hhmm(new Date());
 
-function periodsUI(){
-  var el=$("periods");el.innerHTML="";
-  S.periods.forEach(function(p,i){
+function periodList(elId,key,label){
+  var el=$(elId);el.innerHTML="";
+  S[key].forEach(function(p,i){
     var d=document.createElement("div");d.className="period";
-    d.innerHTML='<label>From<input type="time" value="'+p.s+'"></label><label>g per unit<input type="number" step="any" min="0" inputmode="decimal" value="'+p.r+'"></label><button type="button" aria-label="Remove period" '+(S.periods.length<2?"disabled":"")+'>×</button>';
+    d.innerHTML='<label>From<input type="time" value="'+p.s+'"></label><label>'+label+'<input type="number" step="any" min="0" inputmode="decimal" value="'+p.r+'"></label><button type="button" aria-label="Remove period" '+(S[key].length<2?"disabled":"")+'>\u00d7</button>';
     var ins=d.querySelectorAll("input");
     ins[0].oninput=function(){p.s=this.value||"00:00";save();calc()};
     ins[1].oninput=function(){p.r=parseFloat(this.value)||0;save();calc()};
-    d.querySelector("button").onclick=function(){S.periods.splice(i,1);save();periodsUI();calc()};
+    d.querySelector("button").onclick=function(){S[key].splice(i,1);save();periodsUI();calc()};
     el.appendChild(d);
   });
 }
+function periodsUI(){
+  periodList("periods","periods","g per unit");
+  periodList("cfPeriods","cfPeriods",(S.unit==="mmol"?"mmol/L":"mg/dL")+" per unit");
+}
 function fillSettings(){
-  $("unit").value=S.unit;$("target").value=S.target;$("cf").value=S.cf;$("dia").value=S.dia;$("peak").value=S.peak;$("graph").value=S.graph;$("step").value=S.step;$("max").value=S.max;
+  $("unit").value=S.unit;$("target").value=S.target;$("dia").value=S.dia;$("peak").value=S.peak;$("graph").value=S.graph;$("step").value=S.step;$("max").value=S.max;
   document.querySelectorAll(".u").forEach(function(e){e.textContent=S.unit==="mmol"?"mmol/L":"mg/dL"});
   $("bg").step=S.unit==="mmol"?"0.1":"1";
 }
 $("unit").onchange=function(){
   var to=this.value;if(to===S.unit)return;
   var k=to==="mg"?18:1/18;
-  S.target=+fmt(S.target*k,to==="mg"?0:1);S.cf=+fmt(S.cf*k,to==="mg"?0:1);
+  S.target=+fmt(S.target*k,to==="mg"?0:1);S.cfPeriods.forEach(function(q){q.r=+fmt(q.r*k,to==="mg"?0:1)});
   var b=parseFloat($("bg").value);if(!isNaN(b))$("bg").value=fmt(b*k,to==="mg"?0:1);
-  S.unit=to;save();fillSettings();calc();
+  S.unit=to;save();fillSettings();periodsUI();calc();
 };
-[["target","target"],["cf","cf"],["dia","dia"],["peak","peak"],["max","max"]].forEach(function(x){
+[["target","target"],["dia","dia"],["peak","peak"],["max","max"]].forEach(function(x){
   $(x[0]).oninput=function(){S[x[1]]=parseFloat(this.value)||0;save();calc()};
 });
 $("step").onchange=function(){S.step=this.value;save();calc()};
 $("graph").onchange=function(){S.graph=this.value;save();calc()};
 $("addP").onclick=function(){S.periods.push({s:"12:00",r:10});save();periodsUI();calc()};
+$("addCF").onclick=function(){S.cfPeriods.push({s:"12:00",r:S.unit==="mmol"?2:36});save();periodsUI();calc()};
 ["now","bg","carbs"].forEach(function(id){$(id).oninput=calc});
 
-function ratioAt(t){
-  var list=S.periods.map(function(p){return{m:mins(p.s)||0,r:p.r}}).sort(function(a,b){return a.m-b.m});
+function ratioAt(t,src){
+  var list=(src||S.periods).map(function(p){return{m:mins(p.s)||0,r:p.r}}).sort(function(a,b){return a.m-b.m});
   var pick=list[list.length-1];
   list.forEach(function(p){if(p.m<=t)pick=p});
   return pick;
@@ -273,7 +280,8 @@ function calc(){
   var u=S.unit==="mmol"?"mmol/L":"mg/dL";
   var noBG=isNaN(bg);
   if(now===null||(noBG&&!(carbs>0))){out.innerHTML='<h2>Suggested dose</h2><p class="sub" style="margin:0">Check the current time and your recent boluses (time and dose) are correct. Then enter your current blood glucose and carbs to see a dose.</p>';return}
-  if(!noBG&&(!(S.cf>0)||!(S.dia>0)||!(S.peak>0)||S.peak>=S.dia*30)){out.innerHTML='<h2>Suggested dose</h2><div class="alert bad">In Settings, enter a correction factor, an insulin action time, and a peak time that is less than half the action time.</div>';return}
+  var cfp=ratioAt(now,S.cfPeriods);
+  if(!noBG&&(!(cfp.r>0)||!(S.dia>0)||!(S.peak>0)||S.peak>=S.dia*30)){out.innerHTML='<h2>Suggested dose</h2><div class="alert bad">In Settings, enter a correction factor, an insulin action time, and a peak time that is less than half the action time.</div>';return}
 
   var iob=0,sumAct=0,cnt=0,future=false;
   if(!noBG)hist.forEach(function(b){
@@ -284,7 +292,7 @@ function calc(){
   });
   var rp=ratioAt(now);
   var meal=rp.r>0?carbs/rp.r:0;
-  var corr=noBG?0:(bg-S.target)/S.cf;
+  var corr=noBG?0:(bg-S.target)/cfp.r;
   var raw=meal+corr-iob;
   var total=Math.max(0,raw);
   var capped=false;
@@ -315,7 +323,7 @@ function calc(){
   h+='<div class="rows">';
   h+='<div class="row"><div>Meal dose<small>'+fmt(carbs,0)+' g at 1 unit per '+rp.r+' g</small></div><em>'+fmt(meal,2)+' U</em></div>';
   if(noBG)h+='<div class="row"><div>Correction dose<small>Not included, no glucose entered</small></div><em>\u2014</em></div>';
-  else h+='<div class="row"><div>Correction dose<small>'+fmt(bg,dp())+' vs target '+fmt(S.target,dp())+' '+u+', '+S.cf+' per unit</small></div><em>'+(corr>=0?"":"− ")+fmt(Math.abs(corr),2)+' U</em></div>';
+  else h+='<div class="row"><div>Correction dose<small>'+fmt(bg,dp())+' vs target '+fmt(S.target,dp())+' '+u+', '+cfp.r+' per unit</small></div><em>'+(corr>=0?"":"− ")+fmt(Math.abs(corr),2)+' U</em></div>';
   if(noBG)h+='<div class="row"><div>Active insulin<small>Not included, no glucose entered</small></div><em>\u2014</em></div>';
   else h+='<div class="row"><div>Active insulin<small>'+(cnt>0?cnt+(cnt===1?' bolus':' boluses')+' in the last '+S.dia+' h, '+pct+'% of '+fmt(sumAct,2)+' U left (curve: peak '+S.peak+' min)':'No recent boluses entered')+'</small><div class="bar"><i style="width:'+pct+'%"></i></div></div><em>− '+fmt(iob,2)+' U</em></div>';
   h+='<div class="row"><div>Calculated total<small>Before rounding and limits</small></div><em>'+fmt(raw,2)+' U</em></div>';
