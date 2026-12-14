@@ -82,9 +82,10 @@ button.primary{background:var(--accent);color:var(--accent-ink);border-color:var
 <section aria-labelledby="h-in">
 <h2 id="h-in">This calculation</h2>
 <div class="grid">
-<label>Current time<input type="time" id="now"></label>
+<label><span>Current time <span class="nw" id="liveTag">(live)</span></span><input type="time" id="now"></label>
 <label><span>Blood glucose <span class="nw">(<span class="u"></span>)</span></span><input type="number" id="bg" inputmode="decimal" step="any" min="0"></label>
 <label><span>Carbs to eat <span class="nw">(g)</span></span><input type="number" id="carbs" inputmode="decimal" step="any" min="0" value="0"></label>
+<button type="button" id="liveB" hidden style="align-self:end">Use live time</button>
 <div class="full">
 <div class="hl">Recent boluses <span class="nw">(still active)</span></div>
 <div id="hist"></div>
@@ -182,7 +183,7 @@ $("step").onchange=function(){S.step=this.value;save();calc()};
 $("graph").onchange=function(){S.graph=this.value;save();calc()};
 $("addP").onclick=function(){S.periods.push({s:"12:00",r:10});save();periodsUI();calc()};
 $("addCF").onclick=function(){S.cfPeriods.push({s:"12:00",r:S.unit==="mmol"?2:36});save();periodsUI();calc()};
-["now","bg","carbs"].forEach(function(id){$(id).oninput=calc});
+["bg","carbs"].forEach(function(id){$(id).oninput=calc});
 
 function ratioAt(t,src){
   var list=(src||S.periods).map(function(p){return{m:mins(p.s)||0,r:p.r}}).sort(function(a,b){return a.m-b.m});
@@ -271,7 +272,7 @@ function drawGraph(){
   var base=multi?": the bold line is the total from your "+list.length+" recent boluses and each thin dashed line is one bolus":(usedPrev?" from your "+(+list[0].d.toFixed(2))+" U bolus at "+hhmm(sd):" from a 1 U bolus (add a recent bolus to scale the graph)");
   $("gcap").textContent=what+base+". Peak "+tp+" min, lasts "+S.dia+" h."+(usedPrev?"":" The time axis starts at the current time.")+(redShown?" The red line is the current time.":"");
 }
-var adj=0,lastSig="",lastDose=null;
+var liveNow=true,adj=0,lastSig="",lastDose=null;
 function calc(){
   var out=$("out"),h="";
   lastDose=null;$("saveB").disabled=true;drawGraph();renderHist();
@@ -300,7 +301,7 @@ function calc(){
   var step=parseFloat(S.step);
   var rounded=Math.round(total/step)*step;
   if(S.max>0&&rounded>S.max)rounded=Math.floor(S.max/step)*step;
-  var sig=[bg,carbs,now,JSON.stringify(hist),JSON.stringify(S)].join("|");
+  var sig=[bg,carbs,liveNow?"live":now,JSON.stringify(hist),JSON.stringify(S)].join("|");
   if(sig!==lastSig){adj=0;lastSig=sig}
   var maxD=S.max>0?Math.floor(S.max/step+1e-9)*step:Infinity;
   var shown=Math.min(maxD,Math.max(0,rounded+adj*step));
@@ -380,12 +381,16 @@ $("addB").onclick=function(){
   calc();
 };
 $("saveB").onclick=function(){
+  var shownDose=lastDose;
+  if(shownDose===null)return;
+  if(liveNow)tickNow();
   var n=nowTs(),d=lastDose;
   if(n===null||d===null)return;
+  if(d!==shownDose){$("saveMsg").textContent="The time moved on and the dose changed from "+shownDose+" to "+d+" units. Check it, then tap Save again.";return}
   if(!(d>0)){$("saveMsg").textContent="The dose is 0, so there is nothing to save.";return}
   var t=$("now").value;
   hist.push({t:n,d:d});pruneHist();saveHist();
-  $("bg").value="";$("carbs").value="0";$("now").value=hhmm(new Date());
+  $("bg").value="";$("carbs").value="0";$("now").value=hhmm(new Date());liveNow=true;setLiveUI();
   $("saveMsg").textContent="Saved "+d+" units at "+t+".";
   calc();
 };
@@ -397,7 +402,14 @@ $("out").addEventListener("click",function(e){
   calc();
 });
 
-fillSettings();periodsUI();calc();
+function setLiveUI(){$("liveTag").textContent=liveNow?"(live)":"(set by you)";$("liveB").hidden=liveNow}
+function tickNow(){var v=hhmm(new Date());if($("now").value!==v){$("now").value=v;calc()}}
+$("now").oninput=function(){liveNow=false;setLiveUI();calc()};
+$("liveB").onclick=function(){liveNow=true;$("now").value=hhmm(new Date());setLiveUI();calc()};
+setInterval(function(){if(liveNow&&document.activeElement!==$("now"))tickNow()},10000);
+document.addEventListener("visibilitychange",function(){if(liveNow&&!document.hidden)tickNow()});
+
+setLiveUI();fillSettings();periodsUI();calc();
 })();
 </script>
 <script>
