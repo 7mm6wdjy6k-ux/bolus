@@ -49,6 +49,9 @@ input:focus-visible,select:focus-visible,button:focus-visible,summary:focus-visi
 .dose span{margin-right:auto}
 .adj{width:48px;height:48px;min-height:48px;padding:0;font-size:1.6rem;line-height:1;border-radius:50%}
 .adj:disabled{opacity:.35;cursor:default}
+.livecell{align-self:end;min-height:44px;display:flex;align-items:center}
+.livecell span{color:var(--mute);font-size:.9rem}
+.livecell button{width:100%}
 .hl{font-size:.9rem;color:var(--mute);margin-bottom:4px}
 .hrow{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line);padding:2px 0}
 .hrow span{flex:1;min-width:0}
@@ -83,9 +86,9 @@ button.primary{background:var(--accent);color:var(--accent-ink);border-color:var
 <h2 id="h-in">This calculation</h2>
 <div class="grid">
 <label><span>Current time <span class="nw" id="liveTag">(live)</span></span><input type="time" id="now"></label>
+<div class="livecell"><span id="liveStat">Live: follows the clock</span><button type="button" id="liveB" hidden>Reset to live time</button></div>
 <label><span>Blood glucose <span class="nw">(<span class="u"></span>)</span></span><input type="number" id="bg" inputmode="decimal" step="any" min="0"></label>
 <label><span>Carbs to eat <span class="nw">(g)</span></span><input type="number" id="carbs" inputmode="decimal" step="any" min="0" value="0"></label>
-<button type="button" id="liveB" hidden style="align-self:end">Use live time</button>
 <div class="full">
 <div class="hl">Recent boluses <span class="nw">(still active)</span></div>
 <div id="hist"></div>
@@ -402,7 +405,7 @@ $("out").addEventListener("click",function(e){
   calc();
 });
 
-function setLiveUI(){$("liveTag").textContent=liveNow?"(live)":"(set by you)";$("liveB").hidden=liveNow}
+function setLiveUI(){$("liveTag").textContent=liveNow?"(live)":"(set by you)";$("liveB").hidden=liveNow;$("liveStat").hidden=!liveNow}
 function tickNow(){var v=hhmm(new Date());if($("now").value!==v){$("now").value=v;calc()}}
 $("now").oninput=function(){liveNow=false;setLiveUI();calc()};
 $("liveB").onclick=function(){liveNow=true;$("now").value=hhmm(new Date());setLiveUI();calc()};
